@@ -338,7 +338,7 @@
             if (job.status !== "working") throw new Error(job.error || "The job is no longer running.");
             const step = job.progress;
             if (step?.stage === "catalog") {
-                ui.setStatus(`Checking GetSongBPM · ${step.checked} of ${step.total} tracks`, step.checked, step.total);
+                ui.setStatus(`Checking ${step.provider} · ${step.checked} of ${step.total} tracks`, step.checked, step.total);
             } else if (step?.stage === "research") {
                 ui.setStatus(`Researching tracks ${step.checked + 1}–${step.checked + step.batch} of ${step.total}`,
                     step.checked, step.total);
@@ -391,11 +391,15 @@
                 ["free", "Best transitions"], ["asc", "Build tempo"], ["desc", "Ease down"],
             ]);
             const credit = element("p", "Catalogue metadata from ");
+            const reccoLink = element("a", "ReccoBeats");
+            reccoLink.href = "https://reccobeats.com/";
+            reccoLink.target = "_blank";
+            reccoLink.rel = "noopener noreferrer";
             const link = element("a", "GetSongBPM");
             link.href = "https://getsongbpm.com/";
             link.target = "_blank";
             link.rel = "noopener noreferrer";
-            credit.append(link);
+            credit.append(reccoLink, " and ", link, ".");
             ui.content.append(credit);
             if (await ui.choose("Cancel", "Build preview") !== "Build preview") return;
             ui.content.replaceChildren();

@@ -16,7 +16,7 @@ py bridge.py serve             # starts http://127.0.0.1:8765 (keep running whil
 ```
 Restart any older bridge after updating. Open a playlist you own and click **Auto Organise Mix** beside **Mix** in the playlist toolbar. If Mix is unavailable, look in the playlist action row. You can leave Mix off.
 
-Agent modes can check GetSongBPM before researching tracks. Set `GETSONGBPM_API_KEY` in the bridge's environment using your own API key. The bridge compares album-matched results with Spotify Mix. Missing data and disagreements go to the chosen agent, and agreement leaves Spotify's tempo grid in place. [GetSongBPM API registration](https://getsongbpm.com/api)
+Agent modes check the local cache, then look up uncached tracks with [ReccoBeats](https://reccobeats.com/) by Spotify track ID. ReccoBeats uses curl, which ships with current Windows installations, and requires no API key. When BPM and key agree, the organiser keeps Spotify's tempo grid. Missing data and disagreements go to the chosen agent. If you set `GETSONGBPM_API_KEY`, the bridge also tries an album-matched GetSongBPM lookup when ReccoBeats is missing metadata. [GetSongBPM API registration](https://getsongbpm.com/api)
 
 Tempo and musical key lookups use [GetSongBPM](https://getsongbpm.com/).
 

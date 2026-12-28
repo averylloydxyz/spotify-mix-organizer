@@ -154,6 +154,14 @@ def normalize_camelot(key_val: Any, mode: Any = None) -> str | None:
     return f"{MINOR_CAMELOT[pc]}A" if is_minor else f"{MAJOR_CAMELOT[pc]}B"
 
 
+def metadata_agrees(track, candidate):
+    if not candidate or not track.get("bpm") or not track.get("camelot"):
+        return False
+    bpm, key = candidate
+    return bool(bpm and key == track["camelot"] and
+                min(abs(track["bpm"] - bpm * scale) for scale in (0.5, 1, 2)) <= 2)
+
+
 def parse_camelot(camelot: str) -> tuple[int, str]:
     m = re.fullmatch(r"(1[0-2]|[1-9])([AB])", camelot)
     if not m:

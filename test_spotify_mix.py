@@ -16,6 +16,7 @@ from unittest import mock
 
 import bridge
 import getsongbpm
+import reccobeats
 import spotify_mix as sm
 
 
@@ -357,6 +358,34 @@ class TestSpotifyMixWorkflows(unittest.TestCase):
 
 
 class TestBridge(unittest.TestCase):
+    def test_reccobeats_only_disagreements_reach_the_agent(self):
+        agreed_id, disputed_id = "a" * 22, "b" * 22
+        items = [
+            {"orig_index": index, "uid": str(index), "uri": "spotify:track:" + track_id,
+             "name": track_id, "artists": ["Fixture"], "spotify_bpm": 73, "spotify_camelot": "5B"}
+            for index, track_id in enumerate((agreed_id, disputed_id))
+        ]
+        source = {"playlist_id": "fixture", "source_type": "spicetify", "items": items}
+        job = {"job_id": "abc123def456", "status": "working"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            with mock.patch.object(bridge, "JOBS_DIR", root / "jobs"), \
+                 mock.patch.object(sm, "CACHE_PATH", root / "cache.json"), \
+                 mock.patch.object(reccobeats, "lookup_batch", return_value={
+                     agreed_id: (146, "5B"), disputed_id: (120, "6A"),
+                 }) as catalogue, mock.patch.object(bridge.research, "lookup_batch", return_value={}) as agent:
+                bridge._save_job(job)
+                bridge.prepare_preview(job, source, "codex", "free")
+                state = bridge._load_job(job["job_id"])
+                self.assertEqual(state["status"], "preview")
+                self.assertEqual(state["catalogue"], {"requested": 2, "matched": 2, "agreed": 1})
+                catalogue.assert_called_once_with([agreed_id, disputed_id])
+                self.assertEqual([item["name"] for item in agent.call_args.args[1]], [disputed_id])
+                self.assertEqual(agent.call_args.args[1][0]["reccobeats_bpm"], 120)
+                plan = sm.load_json(pathlib.Path(state["plan_path"]))
+                self.assertEqual(plan["low_confidence_count"], 1)
+                self.assertEqual(next(row for row in plan["ordered"] if row["name"] == agreed_id)["bpm"], 73)
+
     def test_getsongbpm_filters_editions_and_compares_tempo_grid(self):
         track = {"name": "Example", "artists": ["Artist"], "album": "Original", "bpm": 73, "camelot": "5B"}
         correct = {"title": "Example", "artist": {"name": "Artist"}, "album": {"title": "Original"},
@@ -365,8 +394,8 @@ class TestBridge(unittest.TestCase):
         self.assertEqual(getsongbpm.match_recording([other, correct], track), (146, "5B"))
         self.assertIsNone(getsongbpm.match_recording([other], track))
         self.assertIsNone(getsongbpm.match_recording([correct, {**correct, "tempo": 130}], track))
-        self.assertTrue(getsongbpm.agrees(track, (146, "5B")))
-        self.assertFalse(getsongbpm.agrees(track, (146, "5A")))
+        self.assertTrue(sm.metadata_agrees(track, (146, "5B")))
+        self.assertFalse(sm.metadata_agrees(track, (146, "5A")))
 
     @unittest.skipUnless(os.name == "nt", "Windows console launch")
     def test_session_opens_console_without_inherited_dumb_term(self):

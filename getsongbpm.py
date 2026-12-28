@@ -78,11 +78,3 @@ def lookup(track, api_key):
     if not isinstance(results, list):
         raise RuntimeError("GetSongBPM returned an unexpected response.")
     return match_recording(results, track)
-
-
-def agrees(track, candidate):
-    if not candidate or not track.get("bpm") or not track.get("camelot"):
-        return False
-    bpm, key = candidate
-    return bool(bpm and key == track["camelot"] and
-                min(abs(track["bpm"] - bpm * scale) for scale in (0.5, 1, 2)) <= 2)

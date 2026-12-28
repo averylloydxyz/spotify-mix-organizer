@@ -25,6 +25,7 @@ from typing import Any
 import spotify_mix as sm
 import mix_research as research
 import getsongbpm
+import reccobeats
 
 BASE_DIR = pathlib.Path(__file__).resolve().parent
 TOKEN_FILE = BASE_DIR / ".bridge_token"
@@ -137,8 +138,8 @@ def prepare_preview(job, data, provider, direction):
         checked = 0
         found = {}
         warning = None
-        api_key = os.environ.get("GETSONGBPM_API_KEY", "").strip()
-        if provider != "local" and api_key:
+        if provider != "local":
+            api_key = os.environ.get("GETSONGBPM_API_KEY", "").strip()
             unchecked = {}
             for item in items:
                 key = item["cache_key"]
@@ -147,22 +148,52 @@ def prepare_preview(job, data, provider, direction):
                     known.get("camelot") or known.get("key"))
                 if key and item.get("movable", True) and not verified:
                     unchecked.setdefault(key, item)
-            for index, (key, item) in enumerate(unchecked.items()):
-                if not update(progress={"stage": "catalog", "checked": index, "total": len(unchecked)}):
+            exact = {track_id: (key, item) for key, item in unchecked.items()
+                     if (track_id := reccobeats.spotify_id(item))}
+            ids = list(exact)
+            catalogue = {"requested": len(ids), "matched": 0, "agreed": 0}
+            missing = {key: item for key, item in unchecked.items() if not reccobeats.spotify_id(item)}
+            for start in range(0, len(ids), reccobeats.BATCH_SIZE):
+                batch = ids[start:start + reccobeats.BATCH_SIZE]
+                if not update(progress={"stage": "catalog", "provider": "ReccoBeats",
+                                        "checked": start, "total": len(ids)}):
                     return
                 try:
-                    candidate = getsongbpm.lookup(item, api_key)
+                    matches = reccobeats.lookup_batch(batch)
                 except RuntimeError as exc:
-                    warning = f"{exc} Missing or suspect Mix metadata will still go to the agent."
+                    warning = str(exc)
+                    missing.update(exact[track_id] for track_id in ids[start:])
                     break
-                if getsongbpm.agrees(item, candidate):
-                    suspects.pop(key, None)
-                else:
+                catalogue["matched"] += len(matches)
+                for track_id in batch:
+                    key, item = exact[track_id]
+                    candidate = matches.get(track_id)
                     if candidate:
+                        item["reccobeats_bpm"], item["reccobeats_camelot"] = candidate
+                    if sm.metadata_agrees(item, candidate):
+                        catalogue["agreed"] += 1
+                        suspects.pop(key, None)
+                    elif candidate and all(candidate):
+                        suspects[key] = item
+                    else:
+                        missing[key] = item
+            suspects.update(missing if ids or api_key else {})
+            if api_key:
+                for index, (key, item) in enumerate(missing.items()):
+                    if not update(progress={"stage": "catalog", "provider": "GetSongBPM",
+                                            "checked": index, "total": len(missing)}):
+                        return
+                    try:
+                        candidate = getsongbpm.lookup(item, api_key)
+                    except RuntimeError as exc:
+                        warning = " ".join(filter(None, (warning, str(exc))))
+                        break
+                    if sm.metadata_agrees(item, candidate):
+                        suspects.pop(key, None)
+                    elif candidate:
                         item["getsongbpm_bpm"], item["getsongbpm_camelot"] = candidate
-                    suspects[key] = item
-
-        if provider != "local":
+            if not update(catalogue=catalogue):
+                return
             candidates = list(suspects.values())
             for start in range(0, len(candidates), research.BATCH_SIZE):
                 batch = candidates[start:start + research.BATCH_SIZE]
