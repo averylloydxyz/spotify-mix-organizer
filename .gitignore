@@ -1,0 +1,11 @@
+.spotify_token*.json
+.spotify_config*.json
+.bridge_token
+.env
+bpm_cache.json
+backups/
+plans/
+exports/
+__pycache__/
+*.pyc
+*.tmp
